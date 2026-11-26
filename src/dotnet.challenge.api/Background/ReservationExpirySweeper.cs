@@ -6,41 +6,50 @@ namespace dotnet.challenge.api.Background;
 /// Periodically sweeps Active reservations whose ExpiresAt has passed and returns
 /// their quantity to the owning product's Stock.
 /// </summary>
-public class ReservationExpirySweeper : IHostedService
+public class ReservationExpirySweeper : BackgroundService
 {
-    private readonly IServiceProvider _services;
+    public static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
+
+    private readonly IInventoryService _inventory;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<ReservationExpirySweeper> _logger;
 
-    public ReservationExpirySweeper(IServiceProvider services, ILogger<ReservationExpirySweeper> logger)
+    public ReservationExpirySweeper(
+        IInventoryService inventory,
+        TimeProvider timeProvider,
+        ILogger<ReservationExpirySweeper> logger)
     {
-        _services = services;
+        _inventory = inventory;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
-    public Task StartAsync(CancellationToken cancellationToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _ = Task.Run(() => Loop(cancellationToken));
-        return Task.CompletedTask;
-    }
+        using var timer = new PeriodicTimer(Interval, _timeProvider);
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    private void Loop(CancellationToken ct)
-    {
-        while (true)
+        try
         {
-            Thread.Sleep(TimeSpan.FromSeconds(1));
-
-            try
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                using var scope = _services.CreateScope();
-                var inventory = scope.ServiceProvider.GetRequiredService<IInventoryService>();
-                inventory.SweepExpiredAsync().GetAwaiter().GetResult();
+                try
+                {
+                    await _inventory.SweepExpiredAsync(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    // One failed sweep must not end the loop (or, by default, stop the host).
+                    _logger.LogError(ex, "Expiry sweep failed");
+                }
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Expiry sweep failed");
-            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Graceful shutdown requested.
         }
     }
 }

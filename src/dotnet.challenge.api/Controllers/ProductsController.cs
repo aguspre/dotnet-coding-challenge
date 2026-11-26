@@ -1,5 +1,6 @@
 using dotnet.challenge.api.Models;
 using dotnet.challenge.api.Services;
+using dotnet.challenge.data.Entities;
 using Microsoft.AspNetCore.Mvc;
 
 namespace dotnet.challenge.api.Controllers;
@@ -17,16 +18,22 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateProduct([FromBody] CreateProductRequest request)
+    [ProducesResponseType<Product>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreateProduct(
+        [FromBody] CreateProductRequest request,
+        CancellationToken cancellationToken)
     {
-        var product = await _inventory.CreateProductAsync(request.Name, request.Stock);
+        var product = await _inventory.CreateProductAsync(request.Name, request.Stock!.Value, cancellationToken);
         return CreatedAtAction(nameof(GetProduct), new { id = product.Id }, product);
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> GetProduct(Guid id)
+    [ProducesResponseType<Product>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetProduct(Guid id, CancellationToken cancellationToken)
     {
-        var product = await _inventory.GetProductAsync(id);
+        var product = await _inventory.GetProductAsync(id, cancellationToken);
         if (product is null)
         {
             return NotFound();

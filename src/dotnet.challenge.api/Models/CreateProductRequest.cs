@@ -8,6 +8,7 @@ public class CreateProductRequest
     [StringLength(128)]
     public string Name { get; set; } = string.Empty;
 
+    [Required]
     [Range(0, int.MaxValue)]
-    public int Stock { get; set; }
+    public int? Stock { get; set; }
 }

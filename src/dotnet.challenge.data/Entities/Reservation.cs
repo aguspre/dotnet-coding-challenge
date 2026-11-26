@@ -21,4 +21,9 @@ public class Reservation
     public DateTime ExpiresAt { get; set; }
 
     public ReservationStatus Status { get; set; }
+
+    /// <summary>
+    /// Returns an independent copy, so callers never observe or mutate stored state.
+    /// </summary>
+    public Reservation Clone() => (Reservation)MemberwiseClone();
 }

@@ -12,4 +12,6 @@ public class Product
     /// Must never be negative.
     /// </summary>
     public int Stock { get; set; }
+
+    public Product Clone() => (Product)MemberwiseClone();
 }
